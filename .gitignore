@@ -1,0 +1,27 @@
+# Scratch / run artifacts
+*.log
+*.blocks
+/tmp/
+oracle-work/
+*.pid
+
+# Replay DBs and snapshots (large, external -- never commit)
+replay/
+*-replay/
+*replay*/database/
+LiteFullNode_output-directory/
+*.sst
+
+# Built jar (rebuild from the instrumentation -- see INSTRUMENTATION.md)
+FullNode.jar
+**/build/
+
+# Editor / OS noise
+*.swp
+*~
+.DS_Store
+__pycache__/
+*.pyc
+
+# ...but DO keep the committed worked-example logs in validation/
+!validation/*.log

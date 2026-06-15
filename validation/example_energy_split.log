@@ -1,0 +1,16 @@
+# java-tron-oracle worked example -- ENERGY origin/caller SPLIT (raw JT dump lines)
+# Captured OFFLINE via replay_offline.sh against a pristine mainnet snapshot
+# (java-tron GreatVoyage-v4.8.1.1). Public mainnet txs, shown only to demonstrate
+# the oracle's readout shape: the exact inputs to java's two-phase energy charge.
+
+## A split where origin covers most, caller burns the rest:
+JT blk=83316753 tx=8deb548b6342cfe5d9e6721846cb9e35253c0a6fe98a51525ae9e6eea006108c phase=energyBudgetCaller acct=412d64f3671c6f9b8558defc3c2b813b207f166ba7 leftFrozenEnergy=0 energyFromBalance=45894590 energyFromFeeLimit=150000 availableEnergy=45894590 sunPerEnergy=100 feeLimit=15000000 callValue=3200000000 balance=7789459022 energyLimit=150000
+JT blk=83316753 tx=8deb548b6342cfe5d9e6721846cb9e35253c0a6fe98a51525ae9e6eea006108c phase=energyBudgetTotal creator=41c6531aefd4091122845ce737e9695d6112f19e54 caller=412d64f3671c6f9b8558defc3c2b813b207f166ba7 callerEnergyLimit=150000 creatorEnergyLimit=400000 originEnergyLeft=431384884 originEnergyLimit=400000 consumeUserResourcePercent=1 energyLimit=550000
+JT blk=83316753 tx=8deb548b6342cfe5d9e6721846cb9e35253c0a6fe98a51525ae9e6eea006108c phase=payEnergyBill branch=split callerEnergyLeft=0 originEnergyLeft=431384884 energyUsageTotal=103353 percent=99 originEnergyLimit=400000 originUsageRaw=102319 originUsage=102319 callerUsage=1034
+JT blk=83316753 tx=8deb548b6342cfe5d9e6721846cb9e35253c0a6fe98a51525ae9e6eea006108c phase=payEnergyBillPay branch=burn accountEnergyLeft=0 usage=1034 sunPerEnergy=100 energyUsage=0 energyFee=103400 balanceBefore=4589459022
+
+## A split where the origin's remaining staked energy floors originUsageRaw=44999 to originUsage=1:
+JT blk=83316753 tx=45a5f7f4adf4c3bc62cc7e9c8c22b454e50f7b1b2751b09d5a808e8e0ee03d0c phase=energyBudgetCaller acct=41aa0f3fa218f5c3e7a740c78c543f8c06cc6be80f leftFrozenEnergy=68501 energyFromBalance=0 energyFromFeeLimit=300000 availableEnergy=68501 sunPerEnergy=100 feeLimit=30000000 callValue=0 balance=52 energyLimit=68501
+JT blk=83316753 tx=45a5f7f4adf4c3bc62cc7e9c8c22b454e50f7b1b2751b09d5a808e8e0ee03d0c phase=energyBudgetTotal creator=41517591d35d313bf6a5e33098284502b045e2bc08 caller=41aa0f3fa218f5c3e7a740c78c543f8c06cc6be80f callerEnergyLimit=68501 creatorEnergyLimit=1 originEnergyLeft=1 originEnergyLimit=10000000 consumeUserResourcePercent=30 energyLimit=68502
+JT blk=83316753 tx=45a5f7f4adf4c3bc62cc7e9c8c22b454e50f7b1b2751b09d5a808e8e0ee03d0c phase=payEnergyBill branch=split callerEnergyLeft=68501 originEnergyLeft=1 energyUsageTotal=64285 percent=70 originEnergyLimit=10000000 originUsageRaw=44999 originUsage=1 callerUsage=64284
+JT blk=83316753 tx=45a5f7f4adf4c3bc62cc7e9c8c22b454e50f7b1b2751b09d5a808e8e0ee03d0c phase=payEnergyBillPay branch=coveredByStake accountEnergyLeft=68501 usage=64284 energyUsage=64284 energyFee=0

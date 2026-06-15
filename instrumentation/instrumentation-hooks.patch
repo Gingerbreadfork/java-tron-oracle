@@ -1,0 +1,523 @@
+diff --git a/actuator/src/main/java/org/tron/core/actuator/VMActuator.java b/actuator/src/main/java/org/tron/core/actuator/VMActuator.java
+index 9da41574f..3496c1eb3 100644
+--- a/actuator/src/main/java/org/tron/core/actuator/VMActuator.java
++++ b/actuator/src/main/java/org/tron/core/actuator/VMActuator.java
+@@ -590,7 +590,22 @@ public class VMActuator implements Actuator2 {
+       receipt.setCallerEnergyMergedWindowSize(account.getWindowSize(ENERGY));
+       rootRepository.updateAccount(account.createDbKey(), account);
+     }
+-    return min(availableEnergy, energyFromFeeLimit, VMConfig.disableJavaLangMath());
++    long __callerEnergyLimit =
++        min(availableEnergy, energyFromFeeLimit, VMConfig.disableJavaLangMath());
++    if (org.tron.common.utils.JtDump.on()) {
++      org.tron.common.utils.JtDump.emit("energyBudgetCaller",
++          "acct=" + org.tron.common.utils.ByteArray.toHexString(account.getAddress().toByteArray())
++          + " leftFrozenEnergy=" + leftFrozenEnergy
++          + " energyFromBalance=" + energyFromBalance
++          + " energyFromFeeLimit=" + energyFromFeeLimit
++          + " availableEnergy=" + availableEnergy
++          + " sunPerEnergy=" + sunPerEnergy
++          + " feeLimit=" + feeLimit
++          + " callValue=" + callValue
++          + " balance=" + account.getBalance()
++          + " energyLimit=" + __callerEnergyLimit);
++    }
++    return __callerEnergyLimit;
+ 
+   }
+ 
+@@ -757,8 +772,20 @@ public class VMActuator implements Actuator2 {
+       receipt.setOriginEnergyMergedWindowSize(creator.getWindowSize(ENERGY));
+       rootRepository.updateAccount(creator.createDbKey(), creator);
+     }
+-    return addExact(callerEnergyLimit, creatorEnergyLimit,
++    long __totalEnergyLimit = addExact(callerEnergyLimit, creatorEnergyLimit,
+         VMConfig.disableJavaLangMath());
++    if (org.tron.common.utils.JtDump.on()) {
++      org.tron.common.utils.JtDump.emit("energyBudgetTotal",
++          "creator=" + org.tron.common.utils.ByteArray.toHexString(creator.getAddress().toByteArray())
++          + " caller=" + org.tron.common.utils.ByteArray.toHexString(caller.getAddress().toByteArray())
++          + " callerEnergyLimit=" + callerEnergyLimit
++          + " creatorEnergyLimit=" + creatorEnergyLimit
++          + " originEnergyLeft=" + originEnergyLeft
++          + " originEnergyLimit=" + originEnergyLimit
++          + " consumeUserResourcePercent=" + consumeUserResourcePercent
++          + " energyLimit=" + __totalEnergyLimit);
++    }
++    return __totalEnergyLimit;
+   }
+ 
+   private long getTotalEnergyLimitWithFloatRatio(AccountCapsule creator, AccountCapsule caller,
+diff --git a/actuator/src/main/java/org/tron/core/vm/program/Program.java b/actuator/src/main/java/org/tron/core/vm/program/Program.java
+index 317895470..c02165891 100644
+--- a/actuator/src/main/java/org/tron/core/vm/program/Program.java
++++ b/actuator/src/main/java/org/tron/core/vm/program/Program.java
+@@ -1281,7 +1281,26 @@ public class Program {
+   public void storageSave(DataWord word1, DataWord word2) {
+     DataWord keyWord = word1.clone();
+     DataWord valWord = word2.clone();
+-    getContractState().putStorageValue(getContextAddress(), keyWord, valWord);
++    byte[] __ctx = getContextAddress();
++    // JtDump oracle (DEVELOPER TOOL, env-gated): dump every SSTORE with the
++    // contract, slot, old and new value -- the universal storage-cascade finder.
++    if (org.tron.common.utils.JtDump.STATEDELTA) {
++      try {
++        String __chex = org.tron.common.utils.ByteArray.toHexString(__ctx);
++        if (org.tron.common.utils.JtDump.onContract(__chex)) {
++          DataWord __old = getContractState().getStorageValue(__ctx, keyWord.clone());
++          org.tron.common.utils.JtDump.emit("sstore",
++              "contract=" + __chex
++              + " slot=" + keyWord.toHexString()
++              + " old=" + (__old == null ? "0000000000000000000000000000000000000000000000000000000000000000"
++                  : __old.toHexString())
++              + " new=" + valWord.toHexString());
++        }
++      } catch (Throwable ignore) {
++        // never break the node for a dump
++      }
++    }
++    getContractState().putStorageValue(__ctx, keyWord, valWord);
+   }
+ 
+   public byte[] getCode() {
+diff --git a/chainbase/src/main/java/org/tron/core/capsule/AccountCapsule.java b/chainbase/src/main/java/org/tron/core/capsule/AccountCapsule.java
+index 1af7b55c8..d68e32966 100644
+--- a/chainbase/src/main/java/org/tron/core/capsule/AccountCapsule.java
++++ b/chainbase/src/main/java/org/tron/core/capsule/AccountCapsule.java
+@@ -1160,7 +1160,44 @@ public class AccountCapsule implements ProtoCapsule<Account>, Comparable<Account
+     return this.account.getAccountResource().getEnergyUsage();
+   }
+ 
++  /**
++   * JtDump oracle: a canonical k=v snapshot of every consensus-relevant account
++   * field, used by the universal per-tx state-delta to diff before vs after.
++   * Order is fixed so two snapshots can be field-diffed by the python tool.
++   * This is a DEVELOPER-TOOL helper; it has no effect on consensus.
++   */
++  public String jtStateSnapshot() {
++    StringBuilder sb = new StringBuilder(256);
++    sb.append("balance=").append(this.account.getBalance());
++    sb.append(" energy_usage=").append(getEnergyUsage());
++    sb.append(" net_usage=").append(getNetUsage());
++    sb.append(" free_net_usage=").append(getFreeNetUsage());
++    sb.append(" frozenV1_bw=").append(getFrozenBalance());
++    sb.append(" frozen_energy_bal=").append(getEnergyFrozenBalance());
++    sb.append(" frozenV2_bw=").append(getAllFrozenBalanceForBandwidth());
++    sb.append(" frozenV2_energy=").append(getAllFrozenBalanceForEnergy());
++    sb.append(" acq_deleg_bw=").append(getAcquiredDelegatedFrozenBalanceForBandwidth()
++        + getAcquiredDelegatedFrozenV2BalanceForBandwidth());
++    sb.append(" acq_deleg_energy=").append(getAcquiredDelegatedFrozenBalanceForEnergy()
++        + getAcquiredDelegatedFrozenV2BalanceForEnergy());
++    sb.append(" deleg_bw=").append(getDelegatedFrozenBalanceForBandwidth()
++        + getDelegatedFrozenV2BalanceForBandwidth());
++    sb.append(" deleg_energy=").append(getDelegatedFrozenBalanceForEnergy()
++        + getDelegatedFrozenV2BalanceForEnergy());
++    sb.append(" allowance=").append(getAllowance());
++    sb.append(" latest_consume_t=").append(getLatestConsumeTime());
++    sb.append(" latest_consume_free_t=").append(getLatestConsumeFreeTime());
++    return sb.toString();
++  }
++
+   public void setEnergyUsage(long energyUsage) {
++    if (org.tron.common.utils.JtDump.hasAddrFilter() && this.getAddress() != null) {
++      String __a = org.tron.common.utils.ByteArray.toHexString(this.getAddress().toByteArray());
++      if (org.tron.common.utils.JtDump.onAddr(__a)) {
++        org.tron.common.utils.JtDump.emit("setEnergyUsage",
++            "acct=" + __a + " energyUsage=" + energyUsage);
++      }
++    }
+     this.account = this.account.toBuilder()
+         .setAccountResource(
+             this.account.getAccountResource().toBuilder().setEnergyUsage(energyUsage).build())
+diff --git a/chainbase/src/main/java/org/tron/core/capsule/ReceiptCapsule.java b/chainbase/src/main/java/org/tron/core/capsule/ReceiptCapsule.java
+index 06513a0ed..e47667824 100644
+--- a/chainbase/src/main/java/org/tron/core/capsule/ReceiptCapsule.java
++++ b/chainbase/src/main/java/org/tron/core/capsule/ReceiptCapsule.java
+@@ -221,16 +221,36 @@ public class ReceiptCapsule {
+     boolean disableJavaLangMath = dynamicPropertiesStore.disableJavaLangMath();
+ 
+     if ((!Objects.isNull(origin)) && caller.getAddress().equals(origin.getAddress())) {
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("payEnergyBill",
++            "branch=selfCallOrConstantinople"
++            + " callerEnergyLeft=" + callerEnergyLeft
++            + " originEnergyLeft=" + originEnergyLeft
++            + " energyUsageTotal=" + receipt.getEnergyUsageTotal()
++            + " percent=" + percent + " originEnergyLimit=" + originEnergyLimit);
++      }
+       payEnergyBill(dynamicPropertiesStore, accountStore, forkController, caller,
+           receipt.getEnergyUsageTotal(), receipt.getResult(), energyProcessor, now);
+     } else {
+       long originUsage = multiplyExact(receipt.getEnergyUsageTotal(), percent, disableJavaLangMath)
+           / 100;
++      long originUsageRaw = originUsage;
+       originUsage = getOriginUsage(dynamicPropertiesStore, origin, originEnergyLimit,
+           energyProcessor,
+           originUsage);
+ 
+       long callerUsage = receipt.getEnergyUsageTotal() - originUsage;
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("payEnergyBill",
++            "branch=split"
++            + " callerEnergyLeft=" + callerEnergyLeft
++            + " originEnergyLeft=" + originEnergyLeft
++            + " energyUsageTotal=" + receipt.getEnergyUsageTotal()
++            + " percent=" + percent + " originEnergyLimit=" + originEnergyLimit
++            + " originUsageRaw=" + originUsageRaw
++            + " originUsage=" + originUsage
++            + " callerUsage=" + callerUsage);
++      }
+       energyProcessor.useEnergy(origin, originUsage, now);
+       this.setOriginEnergyUsage(originUsage);
+       payEnergyBill(dynamicPropertiesStore, accountStore, forkController,
+@@ -275,6 +295,14 @@ public class ReceiptCapsule {
+     if (accountEnergyLeft >= usage) {
+       energyProcessor.useEnergy(account, usage, now);
+       this.setEnergyUsage(usage);
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("payEnergyBillPay",
++            "branch=coveredByStake"
++            + " accountEnergyLeft=" + accountEnergyLeft
++            + " usage=" + usage
++            + " energyUsage=" + usage
++            + " energyFee=0");
++      }
+     } else {
+       energyProcessor.useEnergy(account, accountEnergyLeft, now);
+ 
+@@ -294,6 +322,16 @@ public class ReceiptCapsule {
+           (usage - accountEnergyLeft) * sunPerEnergy;
+       this.setEnergyUsage(accountEnergyLeft);
+       this.setEnergyFee(energyFee);
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("payEnergyBillPay",
++            "branch=burn"
++            + " accountEnergyLeft=" + accountEnergyLeft
++            + " usage=" + usage
++            + " sunPerEnergy=" + sunPerEnergy
++            + " energyUsage=" + accountEnergyLeft
++            + " energyFee=" + energyFee
++            + " balanceBefore=" + account.getBalance());
++      }
+       long balance = account.getBalance();
+       if (balance < energyFee) {
+         throw new BalanceInsufficientException(
+diff --git a/chainbase/src/main/java/org/tron/core/db/BandwidthProcessor.java b/chainbase/src/main/java/org/tron/core/db/BandwidthProcessor.java
+index 2488686bf..ae825fb3e 100644
+--- a/chainbase/src/main/java/org/tron/core/db/BandwidthProcessor.java
++++ b/chainbase/src/main/java/org/tron/core/db/BandwidthProcessor.java
+@@ -136,7 +136,24 @@ public class BandwidthProcessor extends ResourceProcessor {
+             StringUtil.encode58Check(address)));
+       }
+       long now = chainBaseManager.getHeadSlot();
+-      if (contractCreateNewAccount(contract)) {
++      boolean __isCreateNew = contractCreateNewAccount(contract);
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("bandwidth",
++            "owner=" + org.tron.common.utils.ByteArray.toHexString(address)
++            + " contractType=" + contract.getType()
++            + " bytesSize=" + bytesSize
++            + " contractCreateNewAccount=" + __isCreateNew
++            + " supportVM=" + chainBaseManager.getDynamicPropertiesStore().supportVM()
++            + " netUsageBefore=" + accountCapsule.getNetUsage()
++            + " freeNetUsageBefore=" + accountCapsule.getFreeNetUsage()
++            + " netLimit=" + calculateGlobalNetLimit(accountCapsule)
++            + " freeNetLimit=" + dynamicPropertiesStore.getFreeNetLimit()
++            + " createNewAccountBandwidthRate="
++                + dynamicPropertiesStore.getCreateNewAccountBandwidthRate()
++            + " transactionFee=" + dynamicPropertiesStore.getTransactionFee()
++            + " createAccountFee=" + dynamicPropertiesStore.getCreateAccountFee());
++      }
++      if (__isCreateNew) {
+         if (optimizeTxs) {
+           long maxCreateAccountTxSize = dynamicPropertiesStore.getMaxCreateAccountTxSize();
+           int signatureCount = trx.getInstance().getSignatureCount();
+@@ -183,6 +200,12 @@ public class BandwidthProcessor extends ResourceProcessor {
+     if (consumeFeeForBandwidth(accountCapsule, fee)) {
+       trace.setNetBill(0, fee);
+       chainBaseManager.getDynamicPropertiesStore().addTotalTransactionCost(fee);
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("bwBurn",
++            "branch=burn(transactionFee) bytes=" + bytes
++            + " transactionFee=" + chainBaseManager.getDynamicPropertiesStore().getTransactionFee()
++            + " netFee=" + fee);
++      }
+       return true;
+     } else {
+       return false;
+@@ -223,6 +246,17 @@ public class BandwidthProcessor extends ResourceProcessor {
+     }
+ 
+     long netCost = bytes * createNewAccountBandwidthRatio;
++    if (org.tron.common.utils.JtDump.on()) {
++      org.tron.common.utils.JtDump.emit("bwCreateNewAccount",
++          "bytes=" + bytes
++          + " createNewAccountBandwidthRatio=" + createNewAccountBandwidthRatio
++          + " netCost=" + netCost
++          + " netLimit=" + netLimit
++          + " netUsageBefore=" + netUsage
++          + " newNetUsage(recovered)=" + newNetUsage
++          + " available=" + (netLimit - newNetUsage)
++          + " coveredByStake=" + (netCost <= (netLimit - newNetUsage)));
++    }
+     if (netCost <= (netLimit - newNetUsage)) {
+       long latestOperationTime = chainBaseManager.getHeadBlockTimeStamp();
+       if (!dynamicPropertiesStore.supportUnfreezeDelay()) {
+@@ -250,6 +284,10 @@ public class BandwidthProcessor extends ResourceProcessor {
+     if (consumeFeeForNewAccount(accountCapsule, fee)) {
+       trace.setNetBillForCreateNewAccount(0, fee);
+       chainBaseManager.getDynamicPropertiesStore().addTotalCreateAccountCost(fee);
++      if (org.tron.common.utils.JtDump.on()) {
++        org.tron.common.utils.JtDump.emit("bwCreateNewAccountFee",
++            "branch=createNewAccount-FEE createAccountFee=" + fee + " netFee=" + fee);
++      }
+       return true;
+     } else {
+       return false;
+@@ -493,6 +531,14 @@ public class BandwidthProcessor extends ResourceProcessor {
+     accountCapsule.setLatestOperationTime(latestOperationTime);
+     accountCapsule.setLatestConsumeTime(now);
+ 
++    if (org.tron.common.utils.JtDump.on()) {
++      org.tron.common.utils.JtDump.emit("bwAccountNet",
++          "branch=accountNet(staked) bytes=" + bytes
++          + " netLimit=" + netLimit
++          + " netUsageBefore=" + netUsage
++          + " newNetUsage=" + newNetUsage
++          + " netFee=0");
++    }
+     chainBaseManager.getAccountStore().put(accountCapsule.createDbKey(), accountCapsule);
+     return true;
+   }
+@@ -535,6 +581,16 @@ public class BandwidthProcessor extends ResourceProcessor {
+ 
+     chainBaseManager.getDynamicPropertiesStore().savePublicNetUsage(newPublicNetUsage);
+     chainBaseManager.getDynamicPropertiesStore().savePublicNetTime(publicNetTime);
++    if (org.tron.common.utils.JtDump.on()) {
++      org.tron.common.utils.JtDump.emit("bwFreeNet",
++          "branch=freeNet bytes=" + bytes
++          + " freeNetLimit=" + freeNetLimit
++          + " freeNetUsageBefore=" + freeNetUsage
++          + " newFreeNetUsage=" + newFreeNetUsage
++          + " publicNetUsageBefore=" + publicNetUsage
++          + " newPublicNetUsage=" + newPublicNetUsage
++          + " netFee=0");
++    }
+     chainBaseManager.getAccountStore().put(accountCapsule.createDbKey(), accountCapsule);
+     return true;
+ 
+diff --git a/chainbase/src/main/java/org/tron/core/db/ResourceProcessor.java b/chainbase/src/main/java/org/tron/core/db/ResourceProcessor.java
+index 7e170f9da..e157af65d 100644
+--- a/chainbase/src/main/java/org/tron/core/db/ResourceProcessor.java
++++ b/chainbase/src/main/java/org/tron/core/db/ResourceProcessor.java
+@@ -94,16 +94,48 @@ abstract class ResourceProcessor {
+       long remainUsage = getUsage(averageLastUsage, oldWindowSize);
+       if (remainUsage == 0) {
+         accountCapsule.setNewWindowSize(resourceCode, this.windowSize);
++        __dumpIncrease("increase", accountCapsule, resourceCode, lastUsage, usage, lastTime, now,
++            oldWindowSize, averageLastUsage, averageUsage, newUsage, this.windowSize);
+         return newUsage;
+       }
+       long remainWindowSize = oldWindowSize - (now - lastTime);
+       long newWindowSize = getNewWindowSize(remainUsage, remainWindowSize, usage,
+           windowSize, newUsage);
+       accountCapsule.setNewWindowSize(resourceCode, newWindowSize);
++      __dumpIncrease("increase", accountCapsule, resourceCode, lastUsage, usage, lastTime, now,
++          oldWindowSize, averageLastUsage, averageUsage, newUsage, newWindowSize);
++      return newUsage;
+     }
++    __dumpIncrease("increase", accountCapsule, resourceCode, lastUsage, usage, lastTime, now,
++        oldWindowSize, averageLastUsage, averageUsage, newUsage, oldWindowSize);
+     return newUsage;
+   }
+ 
++  private void __dumpIncrease(String which, AccountCapsule accountCapsule, ResourceCode resourceCode,
++      long lastUsage, long usage, long lastTime, long now, long oldWindowSize,
++      long averageLastUsage, long averageUsage, long newUsage, long newWindowSize) {
++    if (!org.tron.common.utils.JtDump.hasAddrFilter()) {
++      return;
++    }
++    String hex = accountCapsule.getAddress() == null ? null
++        : org.tron.common.utils.ByteArray.toHexString(accountCapsule.getAddress().toByteArray());
++    if (!org.tron.common.utils.JtDump.onAddr(hex)) {
++      return;
++    }
++    org.tron.common.utils.JtDump.emit(which,
++        "acct=" + hex
++        + " resource=" + resourceCode
++        + " lastUsage=" + lastUsage
++        + " usage=" + usage
++        + " lastTime=" + lastTime
++        + " now=" + now
++        + " oldWindowSize=" + oldWindowSize
++        + " averageLastUsage=" + averageLastUsage
++        + " averageUsage=" + averageUsage
++        + " newUsage=" + newUsage
++        + " newWindowSize=" + newWindowSize);
++  }
++
+   public long increaseV2(AccountCapsule accountCapsule, ResourceCode resourceCode,
+       long lastUsage, long usage, long lastTime, long now) {
+     long oldWindowSizeV2 = accountCapsule.getWindowSizeV2(resourceCode);
+@@ -126,6 +158,9 @@ abstract class ResourceProcessor {
+     long remainUsage = getUsage(averageLastUsage, oldWindowSize);
+     if (remainUsage == 0) {
+       accountCapsule.setNewWindowSizeV2(resourceCode, this.windowSize * WINDOW_SIZE_PRECISION);
++      __dumpIncrease("increaseV2", accountCapsule, resourceCode, lastUsage, usage, lastTime, now,
++          oldWindowSize, averageLastUsage, averageUsage, newUsage,
++          this.windowSize * WINDOW_SIZE_PRECISION);
+       return newUsage;
+     }
+ 
+@@ -135,6 +170,8 @@ abstract class ResourceProcessor {
+     newWindowSize = min(newWindowSize, this.windowSize * WINDOW_SIZE_PRECISION,
+         this.disableJavaLangMath());
+     accountCapsule.setNewWindowSizeV2(resourceCode, newWindowSize);
++    __dumpIncrease("increaseV2", accountCapsule, resourceCode, lastUsage, usage, lastTime, now,
++        oldWindowSize, averageLastUsage, averageUsage, newUsage, newWindowSize);
+     return newUsage;
+   }
+ 
+diff --git a/chainbase/src/main/java/org/tron/core/store/AccountStore.java b/chainbase/src/main/java/org/tron/core/store/AccountStore.java
+index 5aec59587..7fb34f3af 100644
+--- a/chainbase/src/main/java/org/tron/core/store/AccountStore.java
++++ b/chainbase/src/main/java/org/tron/core/store/AccountStore.java
+@@ -66,6 +66,21 @@ public class AccountStore extends TronStoreWithRevoking<AccountCapsule> {
+ 
+   @Override
+   public void put(byte[] key, AccountCapsule item) {
++    // JtDump oracle (DEVELOPER TOOL, env-gated): record this account's pre-state
++    // the first time it is written in the current tx, so the per-tx state-delta
++    // can field-diff before vs after for EVERY account a tx touches.
++    if (org.tron.common.utils.JtDump.trackingAccounts()) {
++      try {
++        String __hex = org.tron.common.utils.ByteArray.toHexString(key);
++        if (org.tron.common.utils.JtDump.accountBefore(__hex) == null) {
++          AccountCapsule __old = super.getUnchecked(key);
++          org.tron.common.utils.JtDump.noteAccountBefore(__hex,
++              __old == null ? "ABSENT" : __old.jtStateSnapshot());
++        }
++      } catch (Throwable ignore) {
++        // never break the node for a dump
++      }
++    }
+     if (CommonParameter.getInstance().isHistoryBalanceLookup()) {
+       AccountCapsule old = super.getUnchecked(key);
+       if (old == null) {
+diff --git a/framework/src/main/java/org/tron/core/db/Manager.java b/framework/src/main/java/org/tron/core/db/Manager.java
+index cd1a61c01..011256297 100644
+--- a/framework/src/main/java/org/tron/core/db/Manager.java
++++ b/framework/src/main/java/org/tron/core/db/Manager.java
+@@ -1498,6 +1498,27 @@ public class Manager {
+       return null;
+     }
+     Sha256Hash txId = trxCap.getTransactionId();
++    org.tron.common.utils.JtDump.setTx(txId.toString());
++    // JtDump oracle: begin per-tx universal account-delta tracking (env-gated)
++    // + snapshot the curated global dynamic-property counters for a tx-level diff.
++    long[] __jtDyn = null;
++    if (org.tron.common.utils.JtDump.stateDelta()) {
++      org.tron.common.utils.JtDump.beginTxAccounts();
++      try {
++        org.tron.core.store.DynamicPropertiesStore __dp = getDynamicPropertiesStore();
++        __jtDyn = new long[] {
++            __dp.getPublicNetUsage(),
++            __dp.getTotalNetWeight(),
++            __dp.getTotalEnergyWeight(),
++            __dp.getTotalEnergyCurrentLimit(),
++            __dp.getBlockEnergyUsage(),
++            __dp.getTotalTransactionCost(),
++            __dp.getTotalCreateAccountCost()
++        };
++      } catch (Throwable ignore) {
++        __jtDyn = null;
++      }
++    }
+     if (trxCap.getInstance().getRawData().getContractList().size() != 1) {
+       throw new ContractSizeNotEqualToOneException(
+           String.format(
+@@ -1556,6 +1577,73 @@ public class Manager {
+     }
+ 
+     trace.finalization();
++    // JtDump oracle (DEVELOPER TOOL, env-gated): emit the universal per-tx
++    // STATE-DELTA -- every account that changed (field-level), and the receipt
++    // (fees + energy/net + contractRet + revert reason). This is the universal
++    // divergence finder: ANY balance / energy / net / frozen / delegation /
++    // outcome divergence surfaces here without knowing the subsystem in advance.
++    if (org.tron.common.utils.JtDump.stateDelta()) {
++      try {
++        // 1) per-account field deltas (from the AccountStore.put before-snapshots)
++        java.util.Map<String, String> __before =
++            org.tron.common.utils.JtDump.accountsBefore();
++        if (__before != null) {
++          for (java.util.Map.Entry<String, String> __e : __before.entrySet()) {
++            String __hex = __e.getKey();
++            String __pre = __e.getValue();
++            org.tron.core.capsule.AccountCapsule __nowAc = chainBaseManager.getAccountStore()
++                .get(org.tron.common.utils.ByteArray.fromHexString(__hex));
++            String __post = __nowAc == null ? "ABSENT" : __nowAc.jtStateSnapshot();
++            if (!__pre.equals(__post)) {
++              org.tron.common.utils.JtDump.emit("acct",
++                  "acct=" + __hex
++                  + " created=" + ("ABSENT".equals(__pre) && !"ABSENT".equals(__post))
++                  + " | before " + __pre + " | after " + __post);
++            }
++          }
++        }
++        // 2) curated global dynamic-property counter deltas (only the changed ones)
++        if (__jtDyn != null) {
++          org.tron.core.store.DynamicPropertiesStore __dp = getDynamicPropertiesStore();
++          String[] __dn = {"PUBLIC_NET_USAGE", "TOTAL_NET_WEIGHT", "TOTAL_ENERGY_WEIGHT",
++              "TOTAL_ENERGY_CURRENT_LIMIT", "BLOCK_ENERGY_USAGE", "TOTAL_TRANSACTION_COST",
++              "TOTAL_CREATE_ACCOUNT_COST"};
++          long[] __da = {__dp.getPublicNetUsage(), __dp.getTotalNetWeight(),
++              __dp.getTotalEnergyWeight(), __dp.getTotalEnergyCurrentLimit(),
++              __dp.getBlockEnergyUsage(), __dp.getTotalTransactionCost(),
++              __dp.getTotalCreateAccountCost()};
++          StringBuilder __ds = new StringBuilder();
++          for (int __i = 0; __i < __da.length; __i++) {
++            if (__da[__i] != __jtDyn[__i]) {
++              __ds.append(' ').append(__dn[__i]).append("=").append(__jtDyn[__i])
++                  .append("->").append(__da[__i]);
++            }
++          }
++          if (__ds.length() > 0) {
++            org.tron.common.utils.JtDump.emit("dynprop", __ds.toString().trim());
++          }
++        }
++        // 3) the receipt: fees + energy/net + outcome + revert reason
++        org.tron.core.capsule.ReceiptCapsule __rc = trace.getReceipt();
++        String __runtimeErr = trace.getRuntimeError();
++        byte[] __hret = trace.getRuntimeResult() == null ? null
++            : trace.getRuntimeResult().getHReturn();
++        org.tron.common.utils.JtDump.emit("receipt",
++            "energy_usage_total=" + __rc.getEnergyUsageTotal()
++            + " energy_fee=" + __rc.getEnergyFee()
++            + " net_usage=" + __rc.getNetUsage()
++            + " net_fee=" + __rc.getNetFee()
++            + " contractRet=" + __rc.getResult()
++            + " runtimeError=" + (__runtimeErr == null || __runtimeErr.isEmpty()
++                ? "(none)" : __runtimeErr.replace(' ', '_'))
++            + " hreturn=" + (__hret == null || __hret.length == 0 ? "(none)"
++                : org.tron.common.utils.ByteArray.toHexString(__hret)));
++      } catch (Throwable ignore) {
++        // never break the node for a dump
++      } finally {
++        org.tron.common.utils.JtDump.endTxAccounts();
++      }
++    }
+     if (getDynamicPropertiesStore().supportVM()) {
+       trxCap.setResult(trace.getTransactionContext());
+     }
+@@ -1828,6 +1916,10 @@ public class Manager {
+       ReceiptCheckErrException, VMIllegalException, TooBigTransactionResultException,
+       ZksnarkException, BadBlockException, EventBloomException {
+     // todo set revoking db max size.
++    org.tron.common.utils.JtDump.setBlock(block.getNum());
++    if (org.tron.common.utils.JtDump.on()) {
++      System.err.println("JT BLOCK " + block.getNum());
++    }
+ 
+     // checkWitness
+     if (!consensus.validBlock(block)) {

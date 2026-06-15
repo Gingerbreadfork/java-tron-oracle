@@ -1,0 +1,9 @@
+# java-tron-oracle worked example -- BANDWIDTH burn (raw JT dump lines)
+# Captured OFFLINE via replay_offline.sh against a pristine mainnet snapshot
+# (java-tron GreatVoyage-v4.8.1.1). Public mainnet tx, shown only to demonstrate
+# the oracle's readout shape.
+JT blk=83317795 tx=9bb2f5e89735af456de341b09d772791673e6b65199390c930a44a7cd806bace phase=bandwidth owner=41fe4792ec35f2c300dc3b4722b3b5fcd2d2b0156a contractType=TriggerSmartContract bytesSize=559 contractCreateNewAccount=false supportVM=true netUsageBefore=0 freeNetUsageBefore=269 netLimit=0 freeNetLimit=600 createNewAccountBandwidthRate=1 transactionFee=1000 createAccountFee=100000
+JT blk=83317795 tx=9bb2f5e89735af456de341b09d772791673e6b65199390c930a44a7cd806bace phase=bwBurn branch=burn(transactionFee) bytes=559 transactionFee=1000 netFee=559000
+JT blk=83317795 tx=9bb2f5e89735af456de341b09d772791673e6b65199390c930a44a7cd806bace phase=acct acct=41fe4792ec35f2c300dc3b4722b3b5fcd2d2b0156a created=false | before balance=48000000 energy_usage=0 net_usage=0 free_net_usage=269 | after balance=47441000 energy_usage=64285 net_usage=0 free_net_usage=269
+JT blk=83317795 tx=9bb2f5e89735af456de341b09d772791673e6b65199390c930a44a7cd806bace phase=dynprop TOTAL_TRANSACTION_COST=819568364169460->819568364728460
+JT blk=83317795 tx=9bb2f5e89735af456de341b09d772791673e6b65199390c930a44a7cd806bace phase=receipt energy_usage_total=64285 energy_fee=0 net_usage=0 net_fee=559000 contractRet=SUCCESS runtimeError=(none) hreturn=0000000000000000000000000000000000000000000000000000000000000000

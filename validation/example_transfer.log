@@ -1,0 +1,10 @@
+# java-tron-oracle worked example -- TransferContract balance delta (raw JT dump lines)
+# Captured OFFLINE via replay_offline.sh against a pristine mainnet snapshot
+# (java-tron GreatVoyage-v4.8.1.1). Public mainnet tx, shown only to demonstrate
+# the oracle's readout shape: java's exact per-account before->after balances.
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=bandwidth owner=41a92da299df2e6961c6aec53713f4f979aacbe918 contractType=TransferContract bytesSize=269 contractCreateNewAccount=false supportVM=true netUsageBefore=0 freeNetUsageBefore=345 netLimit=0 freeNetLimit=600 createNewAccountBandwidthRate=1 transactionFee=1000 createAccountFee=100000
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=bwBurn branch=burn(transactionFee) bytes=269 transactionFee=1000 netFee=269000
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=acct acct=41a92da299df2e6961c6aec53713f4f979aacbe918 created=false | before balance=685844864 energy_usage=0 net_usage=0 free_net_usage=345 | after balance=575864 energy_usage=0 net_usage=0 free_net_usage=345
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=acct acct=41964cc53fd06c9e264a133a427603bf1ec0d752d5 created=false | before balance=0 energy_usage=0 net_usage=0 free_net_usage=267 | after balance=685000000 energy_usage=0 net_usage=0 free_net_usage=267
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=dynprop TOTAL_TRANSACTION_COST=819750303496460->819750303765460
+JT blk=83327790 tx=4a47e33a732d730a95836c4281794df8900938aa34bacd26c9750b2cd1d9726e phase=receipt energy_usage_total=0 energy_fee=0 net_usage=0 net_fee=269000 contractRet=DEFAULT runtimeError=(none) hreturn=(none)

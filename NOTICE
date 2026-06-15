@@ -1,0 +1,36 @@
+java-tron-oracle
+================
+
+This project is a developer tool that produces an INSTRUMENTED build of
+java-tron in order to read java-tron's internal per-transaction accounting and
+diff it against an alternative TRON node implementation.
+
+Dependency / derivation
+------------------------
+The instrumentation in `instrumentation/` is DERIVED FROM java-tron:
+
+    java-tron — https://github.com/tronprotocol/java-tron
+    Tag:       GreatVoyage-v4.8.1.1
+    License:   GNU Lesser General Public License v3.0 (LGPL-3.0)
+    Copyright (c) TRON Foundation and java-tron contributors.
+
+Specifically:
+  * `instrumentation/instrumentation-hooks.patch` is a unified diff against the
+    above tag of java-tron and modifies java-tron source files. Those files
+    remain under the LGPL-3.0 of the upstream project.
+  * `instrumentation/java/` contains three new files that depend on, and are
+    compiled into, java-tron. As a derivative/combined work with java-tron they
+    are likewise distributed under the LGPL-3.0.
+
+To stay license-compatible with java-tron, this entire repository is released
+under the GNU Lesser General Public License v3.0; see the `LICENSE` file. The
+LGPL-3.0 incorporates the terms of the GNU General Public License v3.0; obtain a
+copy of the GPL-3.0 at https://www.gnu.org/licenses/gpl-3.0.txt.
+
+This project bundles NO java-tron source other than the patch and the three new
+files above; you must obtain java-tron yourself at the tag named above and apply
+the instrumentation to build the oracle jar (see `instrumentation/INSTRUMENTATION.md`).
+
+The orchestration scripts (`*.sh`), the diff tool (`jtdiff.py`) and the
+documentation are original to this project and are also released under the
+LGPL-3.0 for simplicity and compatibility.
